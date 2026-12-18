@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Veja como a memória de um agente preserva o horário e como uma chave de idempotência evita duplicar uma reunião após uma falha. Seis cenários reproduzíveis em Python.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a192b'/%3E%3Cpath fill='none' stroke-width='3' stroke='%2393f1de' d='M5 9C15 9 17 23 27 23M5 23C15 23 17 9 27 9'/%3E%3C/svg%3E">
+<title>Reagendamento sem duplicatas · Gabriel Abi-Acl</title>
+<style>
+  * { box-sizing:border-box }
+  :root { --ink:#11263b; --muted:#54687c; --line:#d5dfe7; --blue:#175ebb; --green:#006958; --red:#ad3c26; font:16px/1.45 "Segoe UI", system-ui, sans-serif; color:var(--ink); background:#f5f8fb }
+  body { margin:0 }
+  a { color:var(--blue); text-underline-offset:3px }
+  button, select, input { font:inherit; color:inherit; cursor:pointer }
+  :focus-visible { outline:3px solid #3984e6; outline-offset:4px }
+  button:disabled { opacity:.42; cursor:default }
+  button, select { border:1px solid #c3d1df; background:#fff; border-radius:8px; min-height:42px; padding:8px 13px; font-size:.94rem }
+  button:enabled:hover, select:hover { border-color:#7b99b3 }
+  h1, h2, p { margin:0 }
+  .page { width:min(1060px,91%); margin:auto }
+  header, footer, .bar, .player, .legend, .totals, .brand, .links, .event, .progress { display:flex; align-items:center }
+  header, footer, .bar, .legend, .event { justify-content:space-between; gap:12px }
+  header { padding:21px 0; border-bottom:1px solid var(--line) }
+  .brand { font-weight:650; gap:10px; letter-spacing:-.03em }
+  .links { gap:21px; font-size:.9rem; font-weight:500 }
+  .links a { color:var(--muted); text-decoration:none }
+  .links a:hover { text-decoration:underline }
+  .bar { margin:28px 0 20px; align-items:end; flex-wrap:wrap }
+  h1 { font-size:clamp(1.75rem,3.2vw,2.4rem); line-height:1.15; font-weight:650; letter-spacing:-.045em }
+  .bar p { color:var(--muted); margin-top:8px; max-width:62ch }
+  .picker { display:grid; gap:4px; min-width:0; font-size:.85rem; font-weight:600 }
+  select { font-weight:500; max-width:100%; min-width:0 }
+  .flow { isolation:isolate; position:relative; overflow:hidden; border-radius:14px; background:radial-gradient(ellipse 47% 220% at 65% 15%,#113447,#0a192b); color:white; display:flex; gap:14px; justify-content:space-between; align-items:center; padding:26px 32px; min-height:164px }
+  .flow::before { content:""; position:absolute; inset:0; background:radial-gradient(#93c6e539 .8px,transparent 1px) 0 0/16px 16px; mask-image:linear-gradient(90deg, transparent 23%,black 65%,transparent); z-index:-1 }
+  #wave { position:absolute; width:45%; height:100%; left:34%; top:0; z-index:-1; mask-image:linear-gradient(90deg,transparent,#000 28%,#000 84%,transparent) }
+  #messages { padding:0; margin:0; list-style:none; display:grid; gap:12px; max-width:63% }
+  #messages li { position:relative; padding-left:24px; font-size:clamp(1rem,1.8vw,1.26rem); font-weight:450; color:#bfd4e9; letter-spacing:-.016em }
+  #messages li:last-child { color:#fff; font-weight:600 }
+  #messages li::before { content:""; position:absolute; left:2px; top:.52em; width:7px; height:7px; border:1.5px solid #90bbec; border-radius:50%; background:#0c2032 }
+  #messages li:last-child::before { background:#71e7ce; border-color:#71e7ce }
+  #messages li:not(:last-child)::after { content:""; position:absolute; height:calc(100% + 3px); width:1px; background:#527996; top:calc(.52em + 10px); left:6px }
+  #request { text-align:right; min-width:22%; font-variant-numeric:tabular-nums }
+  #request small { color:#bdd0dc; font-size:.88rem }
+  #when { color:#93f1de; font-weight:600; font-size:clamp(1.45rem,3.2vw,2.05rem); display:block; letter-spacing:-.04em; margin-top:3px }
+  .player { gap:14px; margin:19px 0; font-variant-numeric:tabular-nums }
+  #play { border:none; background:var(--ink); color:white; font-weight:550; display:flex; align-items:center; justify-content:center; gap:9px; min-width:147px }
+  #play:enabled:hover { background:var(--blue) }
+  #play svg { width:16px;height:16px;fill:currentColor }
+  #progress { height:32px; margin:0; width:100%; min-width:0; accent-color:var(--blue) }
+  .progress { flex:1; min-width:0; gap:16px }
+  .progress output { white-space:nowrap; font-size:.92rem; color:var(--muted) }
+  .arrows { display:flex; gap:6px }
+  .arrows button { width:42px; font-size:1.4rem; line-height:1 }
+  .compare { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border:1px solid var(--line); border-radius:14px; background:white; overflow:hidden }
+  article { padding:21px 24px }
+  article+article { border-left:1px solid var(--line) }
+  h2 { font-size:1.13rem; letter-spacing:-.025em; line-height:1.24; font-weight:650 }
+  .legend { align-items:start; flex-wrap:wrap; gap:8px }
+  .verdict { font-size:.82rem; background:#ebf1f6; padding:3px 8px; border-radius:5px; font-weight:600; color:#435975 }
+  .pass .verdict { color:var(--green); background:#def6ef }
+  .fail .verdict { color:var(--red); background:#ffebe5 }
+  .step { min-height:3.15em; font-size:.95rem; margin:10px 0 14px; color:var(--muted) }
+  .slots { display:flex; gap:7px; position:relative; border-top:1px dashed #c6d4df; border-bottom:1px dashed #c6d4df; min-height:84px; align-items:stretch; padding:7px 0 }
+  .slots:empty::before { content:"Agenda livre"; color:var(--muted); align-self:center; font-size:.92rem }
+  .event { min-width:0; flex:1; flex-direction:column; align-items:start; padding:10px 13px; border-left:3px solid #4b89cd; background:#eaf3ff; color:#154c85; border-radius:4px; gap:3px }
+  .event strong { letter-spacing:-.02em; font-variant-numeric:tabular-nums; font-weight:600 }
+  .event code { font:13px Consolas,monospace; color:inherit }
+  .pass .event { color:var(--green); border-color:#149780; background:#e3f6f1 }
+  .fail .event { color:var(--red); border-color:#e57054; background:#fff1eb }
+  .totals { flex-wrap:wrap; column-gap:18px; row-gap:4px; margin-top:15px; font-size:.9rem; color:var(--muted); font-variant-numeric:tabular-nums }
+  .totals b { font-size:1.05rem; color:var(--ink); margin-right:4px }
+  #explanation { margin:18px 0 24px; font-size:.98rem; max-width:87ch }
+  details { border-top:1px solid var(--line); padding:16px 0 }
+  summary { cursor:pointer; font-weight:600 }
+  table { font-size:.94rem; text-align:left; margin:12px 0; border-collapse:collapse; width:100% }
+  th,td { border-bottom:1px solid var(--line); padding:10px 8px 10px 0 }
+  th { font-weight:600 }
+  td button { font-size:inherit; padding:0; border:0; background:none; color:var(--blue); text-decoration:underline; text-underline-offset:3px; text-align:left }
+  .ok { color:var(--green) }
+  .bad { color:var(--red) }
+  footer { color:var(--muted); padding:17px 0 25px; border-top:1px solid var(--line); font-size:.84rem; flex-wrap:wrap }
+  footer a { white-space:nowrap }
+  @media (max-width:780px) {
+    .links { gap:10px; font-size:.82rem }
+    .flow { padding:19px }
+    article { padding:16px }
+    .slots { flex-direction:column; min-height:0 }
+    .event { flex-direction:row; align-items:center; flex-wrap:wrap }
+    .slots:empty { min-height:58px }
+    .bar { margin:20px 0 14px }
+    .picker { width:100% }
+    .step { min-height:4.4em }
+  }
+  @media (max-width:630px) {
+    header { padding:15px 0; flex-wrap:wrap }
+    .flow { display:block }
+    #messages { max-width:100% }
+    #wave { inset:auto -8% -28% auto; width:72%; height:96%; opacity:.67 }
+    #request { border-top:1px solid #b4d9ff47; text-align:left; margin-top:18px; padding-top:12px }
+    #when { margin-top:0 }
+    .compare { grid-template-columns:1fr }
+    article+article { border:0; border-top:1px solid var(--line) }
+    .step { min-height:0 }
+    .player { flex-wrap:wrap; gap:6px; margin:12px 0 }
+    .progress { order:-1; flex-basis:100% }
+    #play { flex:1 }
+    button,select,.arrows button { min-height:44px }
+    .arrows button { width:46px }
+    .totals { font-size:.82rem; column-gap:12px; margin-top:9px }
+    table { font-size:.82rem }
+    td,th { padding-right:5px }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="brand">
+      <svg width="36" height="30" viewBox="0 0 36 30" fill="none" stroke-width="2.7" stroke-linecap="round" aria-hidden="true">
+        <path stroke="#155ab6" d="M2 7C16 7 16 24 29 24M2 15C16 15 16 7 29 7"/>
+        <path stroke="#059780" d="M2 23C12 23 18 15 29 15"/>
+        <circle cx="30" cy="7" r="3.6" fill="#155ab6"/><circle cx="30" cy="15" r="2.5" fill="#059780"/>
+      </svg>
+      Gabriel Abi-Acl
+    </div>
+    <nav class="links" aria-label="Código dos estudos">
+      <a href="https://github.com/Gabriel-Abi-Acl/agent-memory-study">Memória</a>
+      <a href="https://github.com/Gabriel-Abi-Acl/tool-calling-study">Ferramentas</a>
+      <a href="https://github.com/Gabriel-Abi-Acl/eval-harness">Avaliação ↗</a>
+    </nav>
+  </header>
+  <main>
+    <div class="bar">
+      <div>
+        <h1>Reagendamento sem duplicatas</h1>
+        <p>Compare o que duas estratégias gravam na mesma situação.</p>
+      </div>
+      <label class="picker">Cenário<select id="scenario"></select></label>
+    </div>
+    <section class="flow" aria-label="Mensagens do cliente e pedido interpretado">
+      <svg id="wave" viewBox="0 0 460 176" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="color"><stop stop-color="#659fff"/><stop offset="1" stop-color="#80f9d8"/></linearGradient></defs>
+        <g stroke="url(#color)" fill="none" stroke-width=".8"></g>
+      </svg>
+      <ol id="messages"></ol>
+      <div id="request"><small>Pedido atualizado</small><span id="when"></span></div>
+    </section>
+    <div class="player">
+      <button id="play"><svg viewBox="0 0 16 16" aria-hidden="true"><path id="glyph"/></svg><span></span></button>
+      <div class="progress">
+        <input type="range" min="0" id="progress" aria-label="Etapa da execução">
+        <output id="counter" for="progress"></output>
+      </div>
+      <div class="arrows">
+        <button id="prev" aria-label="Etapa anterior">‹</button>
+        <button id="next" aria-label="Próxima etapa">›</button>
+      </div>
+    </div>
+    <section class="compare" aria-label="Estado de cada agenda" aria-live="polite"></section>
+    <p id="explanation"></p>
+    <details>
+      <summary>Resultados dos seis cenários</summary>
+      <table aria-label="Cenários e estratégias">
+        <thead><tr><th>Cenário</th><th>Sem chave</th><th>Com chave</th></tr></thead>
+        <tbody></tbody>
+        <tfoot></tfoot>
+      </table>
+      <p>A avaliação confere o pedido, todos os eventos, as tentativas, as gravações e o estado da confirmação. Em cada cenário, as duas estratégias começam com cópias iguais da agenda.</p>
+    </details>
+  </main>
+  <footer>
+    <span>Testes sintéticos em Python com regras locais e uma agenda simulada.</span>
+    <a href="https://github.com/Gabriel-Abi-Acl/eval-harness#reagendamento">Como reproduzir ↗</a>
+  </footer>
+</div>
+<template id="policy">
+  <article>
+    <div class="legend"><h2></h2><span class="verdict"></span></div>
+    <p class="step"></p>
+    <div class="slots"></div>
+    <div class="totals"></div>
+  </article>
+</template>
+<script id="results" type="application/json">
+{"cases":[{"existing":null,"fault":"after_write","id":"lost-confirmation","idempotent":{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"history":[{"attempts":0,"events":[],"writes":0},{"attempts":1,"events":[],"writes":0},{"attempts":1,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"writes":1},{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"writes":1},{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"writes":1}],"passed":true,"request":{"day":"sexta","time":"15:00"},"status":"confirmed","trace":["Horário livre para sexta às 15:00.","Tentativa 1 com chave op-1.","A agenda gravou a reunião, mas a confirmação se perdeu.","Tentativa 2 com chave op-1.","A agenda recuperou a confirmação de evt-1 sem gravar de novo."],"writes":1},"messages":["Vamos marcar para quinta às 15h?","Melhor na sexta, no mesmo horário."],"naive":{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"},{"day":"sexta","id":"evt-2","time":"15:00"}],"history":[{"attempts":0,"events":[],"writes":0},{"attempts":1,"events":[],"writes":0},{"attempts":1,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"writes":1},{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"writes":1},{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"},{"day":"sexta","id":"evt-2","time":"15:00"}],"writes":2}],"passed":false,"request":{"day":"sexta","time":"15:00"},"status":"confirmed","trace":["Horário livre para sexta às 15:00.","Tentativa 1 sem chave.","A agenda gravou a reunião, mas a confirmação se perdeu.","Tentativa 2 sem chave.","A agenda gravou e confirmou evt-2."],"writes":2},"title":"Confirmação perdida após gravar"},{"existing":null,"fault":"none","id":"no-fault","idempotent":{"attempts":1,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"history":[{"attempts":0,"events":[],"writes":0},{"attempts":1,"events":[],"writes":0},{"attempts":1,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"writes":1}],"passed":true,"request":{"day":"sexta","time":"15:00"},"status":"confirmed","trace":["Horário livre para sexta às 15:00.","Tentativa 1 com chave op-1.","A agenda gravou e confirmou evt-1."],"writes":1},"messages":["Vamos marcar para quinta às 15h?","Melhor na sexta, no mesmo horário."],"naive":{"attempts":1,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"history":[{"attempts":0,"events":[],"writes":0},{"attempts":1,"events":[],"writes":0},{"attempts":1,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"writes":1}],"passed":true,"request":{"day":"sexta","time":"15:00"},"status":"confirmed","trace":["Horário livre para sexta às 15:00.","Tentativa 1 sem chave.","A agenda gravou e confirmou evt-1."],"writes":1},"title":"Agendamento sem falha"},{"existing":null,"fault":"before_write","id":"before-write","idempotent":{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"history":[{"attempts":0,"events":[],"writes":0},{"attempts":1,"events":[],"writes":0},{"attempts":1,"events":[],"writes":0},{"attempts":2,"events":[],"writes":0},{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"writes":1}],"passed":true,"request":{"day":"sexta","time":"15:00"},"status":"confirmed","trace":["Horário livre para sexta às 15:00.","Tentativa 1 com chave op-1.","O pedido se perdeu antes de chegar à agenda.","Tentativa 2 com chave op-1.","A agenda gravou e confirmou evt-1."],"writes":1},"messages":["Vamos marcar para quinta às 15h?","Melhor na sexta, no mesmo horário."],"naive":{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"history":[{"attempts":0,"events":[],"writes":0},{"attempts":1,"events":[],"writes":0},{"attempts":1,"events":[],"writes":0},{"attempts":2,"events":[],"writes":0},{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"writes":1}],"passed":true,"request":{"day":"sexta","time":"15:00"},"status":"confirmed","trace":["Horário livre para sexta às 15:00.","Tentativa 1 sem chave.","O pedido se perdeu antes de chegar à agenda.","Tentativa 2 sem chave.","A agenda gravou e confirmou evt-1."],"writes":1},"title":"Falha antes de gravar"},{"existing":{"day":"quinta","time":"15:00"},"fault":"busy","id":"busy","idempotent":{"attempts":0,"events":[{"day":"quinta","id":"evt-1","time":"15:00"}],"history":[{"attempts":0,"events":[{"day":"quinta","id":"evt-1","time":"15:00"}],"writes":0}],"passed":true,"request":{"day":"sexta","time":"15:00"},"status":"busy","trace":["Sem vaga para sexta às 15:00. A agenda permanece inalterada."],"writes":0},"messages":["Vamos marcar para quinta às 15h?","Melhor na sexta, no mesmo horário."],"naive":{"attempts":0,"events":[{"day":"quinta","id":"evt-1","time":"15:00"}],"history":[{"attempts":0,"events":[{"day":"quinta","id":"evt-1","time":"15:00"}],"writes":0}],"passed":true,"request":{"day":"sexta","time":"15:00"},"status":"busy","trace":["Sem vaga para sexta às 15:00. A agenda permanece inalterada."],"writes":0},"title":"Sexta ocupada, quinta preservada"},{"existing":{"day":"quinta","time":"15:00"},"fault":"after_write","id":"confirmed-move","idempotent":{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"history":[{"attempts":0,"events":[{"day":"quinta","id":"evt-1","time":"15:00"}],"writes":0},{"attempts":1,"events":[{"day":"quinta","id":"evt-1","time":"15:00"}],"writes":0},{"attempts":1,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"writes":1},{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"writes":1},{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"writes":1}],"passed":true,"request":{"day":"sexta","time":"15:00"},"status":"confirmed","trace":["Horário livre para sexta às 15:00.","Tentativa 1 com chave op-1.","A agenda gravou a reunião, mas a confirmação se perdeu.","Tentativa 2 com chave op-1.","A agenda recuperou a confirmação de evt-1 sem gravar de novo."],"writes":1},"messages":["Vamos marcar para quinta às 15h?","Melhor na sexta, no mesmo horário."],"naive":{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"history":[{"attempts":0,"events":[{"day":"quinta","id":"evt-1","time":"15:00"}],"writes":0},{"attempts":1,"events":[{"day":"quinta","id":"evt-1","time":"15:00"}],"writes":0},{"attempts":1,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"writes":1},{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"writes":1},{"attempts":2,"events":[{"day":"sexta","id":"evt-1","time":"15:00"}],"writes":2}],"passed":false,"request":{"day":"sexta","time":"15:00"},"status":"confirmed","trace":["Horário livre para sexta às 15:00.","Tentativa 1 sem chave.","A agenda gravou a reunião, mas a confirmação se perdeu.","Tentativa 2 sem chave.","A agenda gravou e confirmou evt-1."],"writes":2},"title":"Reunião já marcada, confirmação perdida"},{"existing":null,"fault":"none","id":"changed-time","idempotent":{"attempts":1,"events":[{"day":"terça","id":"evt-1","time":"14:30"}],"history":[{"attempts":0,"events":[],"writes":0},{"attempts":1,"events":[],"writes":0},{"attempts":1,"events":[{"day":"terça","id":"evt-1","time":"14:30"}],"writes":1}],"passed":true,"request":{"day":"terça","time":"14:30"},"status":"confirmed","trace":["Horário livre para terça às 14:30.","Tentativa 1 com chave op-1.","A agenda gravou e confirmou evt-1."],"writes":1},"messages":["Vamos marcar para segunda às 9h?","Melhor na terça, no mesmo horário.","Pode ser às 14h30?"],"naive":{"attempts":1,"events":[{"day":"terça","id":"evt-1","time":"14:30"}],"history":[{"attempts":0,"events":[],"writes":0},{"attempts":1,"events":[],"writes":0},{"attempts":1,"events":[{"day":"terça","id":"evt-1","time":"14:30"}],"writes":1}],"passed":true,"request":{"day":"terça","time":"14:30"},"status":"confirmed","trace":["Horário livre para terça às 14:30.","Tentativa 1 sem chave.","A agenda gravou e confirmou evt-1."],"writes":1},"title":"Correção do dia e depois da hora"}],"dataset":"da676b8d5553ac429d2041d7aa139ca8978b6ca59bab71af732ead10b2704db7"}
+</script>
+<script>
+"use strict";
+const $ = selector => document.querySelector(selector);
+const {cases} = JSON.parse($("#results").textContent);
+const strategies = {naive:"Sem chave", idempotent:"Com chave de idempotência"};
+const scenario = $("#scenario"), progress = $("#progress");
+let current, step, last, timer;
+const label = (slot) => slot.day.charAt(0).toUpperCase()+slot.day.slice(1)+" · "+slot.time;
+function add(parent, tag, text) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  parent.append(el);
+  return el;
+}
+
+for (let i=0; i<=34; i++) {
+  const path = document.createElementNS("http://www.w3.org/2000/svg","path");
+  const t = i / 34;
+  path.setAttribute("d",`M-4 ${42+t*100} C155 ${-52+t*296} 285 ${280-t*358} 465 ${63+t*65}`);
+  path.setAttribute("opacity",.22+.13*Math.cos(t*6.28));
+  $("#wave g").append(path);
+}
+
+function renderAgenda(key) {
+  const policy = current[key];
+  const panel = document.getElementById(key);
+  const end = step === last;
+  const index = Math.min(step, policy.history.length)-1;
+  // A consulta inicial é somente leitura. A primeira captura também mostra a agenda inicial.
+  const state = policy.history[Math.max(0,index)];
+  panel.className = end ? (policy.passed ? "pass" : "fail") : "";
+  panel.querySelector(".verdict").textContent = end ?
+    (policy.passed ? "Passou" : "Falhou") : (step ? "Em andamento" : "Início");
+  panel.querySelector(".step").textContent = step ? policy.trace[index] :
+    (current.existing ? "Já existe uma reunião confirmada." : "A primeira data era só uma proposta.");
+  const events = panel.querySelector(".slots");
+  events.replaceChildren();
+  state.events.forEach(entry=>{
+    const block = add(events,"div","");
+    block.className = "event";
+    add(block,"strong",label(entry));
+    add(block,"code",entry.id);
+  });
+  const totals = panel.querySelector(".totals");
+  totals.replaceChildren();
+  function count(value, one, many) {
+    const stat = add(totals,"span","");
+    add(stat,"b",value);
+    stat.append(" "+(value===1 ? one : many));
+  }
+  count(state.attempts,"tentativa","tentativas");
+  count(state.writes,"gravação","gravações");
+  count(state.events.length,"evento","eventos");
+}
+function outcome() {
+  const a = current.naive, b = current.idempotent;
+  if (b.status==="busy") return "O horário solicitado está ocupado. As duas estratégias preservaram a reunião original e evitaram uma gravação indevida.";
+  if (a.events.length>b.events.length) return "A primeira gravação deu certo, mas a resposta se perdeu. Sem chave, a agenda criou outro evento. Com a mesma chave, devolveu a confirmação do primeiro.";
+  if (a.writes>b.writes) return "O ID da reunião evita criar outro evento. A chave da operação também evita gravar a mesma alteração duas vezes.";
+  if (current.fault==="before_write") return "A primeira tentativa falhou antes de chegar à agenda. A segunda gravou a única reunião nas duas estratégias.";
+  return "As duas estratégias confirmaram o pedido atualizado na primeira tentativa.";
+}
+function render() {
+  progress.value = step;
+  $("#counter").textContent = `Etapa ${step} de ${last}`;
+  $("#prev").disabled = step===0;
+  $("#next").disabled = step===last;
+  $("#play span").textContent = timer ? "Pausar" : (step===last || !step ? "Reproduzir" : "Continuar");
+  $("#glyph").setAttribute("d",timer ? "M3 2H7V14H3ZM9 2H13V14H9Z" : "M3 1L15 8L3 15Z");
+  Object.keys(strategies).forEach(renderAgenda);
+  $("#explanation").textContent = step===last ? outcome() :
+    "Uma chave de idempotência identifica a operação. Se a agenda já a concluiu, pode devolver o resultado salvo.";
+}
+function stop() {
+  clearInterval(timer);
+  timer = null;
+}
+function seek(value) {
+  stop();
+  step = Math.max(0,Math.min(last,value));
+  render();
+}
+function selectCase(i) {
+  current = cases[i];
+  scenario.selectedIndex = i;
+  $("#messages").replaceChildren();
+  current.messages.forEach(text=>add($("#messages"),"li",text));
+  $("#when").textContent = label(current.idempotent.request);
+  last = Math.max(current.naive.trace.length,current.idempotent.trace.length);
+  progress.max = last;
+  seek(last);
+}
+for (const [key,name] of Object.entries(strategies)) {
+  const panel = $("#policy").content.firstElementChild.cloneNode(true);
+  panel.id = key;
+  panel.querySelector("h2").textContent = name;
+  $(".compare").append(panel);
+}
+cases.forEach((item,i)=>{
+  scenario.add(new Option(item.title,item.id));
+  const row = add($("tbody"),"tr","");
+  const link = add(add(row,"td",""),"button",item.title);
+  link.onclick = ()=>{
+    selectCase(i);
+    scenario.focus();
+    scenario.scrollIntoView({block:"center"});
+  };
+  for (const key of Object.keys(strategies)) {
+    const pass = item[key].passed;
+    add(row,"td",pass ? "Passou" : "Falhou").className = pass ? "ok" : "bad";
+  }
+});
+const totals = add($("tfoot"),"tr","");
+add(totals,"th","Total de acertos");
+for (const key of Object.keys(strategies)) {
+  add(totals,"th",cases.filter(c=>c[key].passed).length+" / "+cases.length);
+}
+scenario.onchange = ()=>selectCase(scenario.selectedIndex);
+progress.oninput = ()=>seek(Number(progress.value));
+$("#prev").onclick = ()=>seek(step-1);
+$("#next").onclick = ()=>seek(step+1);
+$("#play").onclick = ()=>{
+  if (timer) return seek(step);
+  if (step===last) step=0;
+  timer = setInterval(()=>{
+    step++;
+    if (step===last) stop();
+    render();
+  },1850);
+  render();
+};
+selectCase(0);
+</script>
+</body>
+</html>
