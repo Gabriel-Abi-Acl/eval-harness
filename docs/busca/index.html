@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Busca com evidências · Gabriel Abi-Acl</title>
+  <meta name="description" content="Experimente como o corte e a ordem dos trechos mudam o contexto de um agente. 48 perguntas sobre a Cooperativa Rio Claro, um acervo fictício.">
+  <link rel="preload" href="fonts/newsreader-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="results.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="frame">
+    <a class="signature" href="https://github.com/Gabriel-Abi-Acl">
+      <svg width="32" height="30" viewBox="0 0 36 30" fill="none" stroke-width="2.7" stroke-linecap="round" aria-hidden="true">
+        <path stroke="#15483c" d="M2 7C16 7 16 24 29 24M2 15C16 15 16 7 29 7"/>
+        <path stroke="#ca451f" d="M2 23C12 23 18 15 29 15"/>
+        <circle cx="30" cy="7" r="3.6" fill="#15483c"/><circle cx="30" cy="15" r="2.5" fill="#ca451f"/>
+      </svg> Gabriel Abi-Acl
+    </a>
+    <nav aria-label="Sobre o estudo">
+      <a href="../index.html" class="other">Reagendamento</a>
+      <a href="#metodo">Método</a>
+      <a class="code" href="https://github.com/Gabriel-Abi-Acl/eval-harness/blob/main/demo/busca.py">Ver código <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main class="frame">
+    <section class="cover" aria-labelledby="heading">
+      <div class="intro">
+        <div class="folio">Estudo 02 <i></i> Recuperação de texto</div>
+        <h1 id="heading">Busca com <em>evidências<span>.</span></em></h1>
+        <p>Como o corte de um documento muda o que um agente encontra? Compare os trechos que chegam ao modelo.</p>
+      </div>
+      <div class="art">
+        <svg class="figure" viewBox="0 0 440 230" aria-hidden="true">
+          <defs>
+            <pattern id="ruling" width="180" height="9" patternUnits="userSpaceOnUse"><path d="M0 1H168" stroke="#82978a" stroke-width="1.3"/></pattern>
+            <pattern id="dots" width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".9" fill="#a2ad9b"/></pattern>
+            <linearGradient id="lens" x2=".9" y2="1"><stop stop-color="#eefffb"/><stop offset=".56" stop-color="#ffffee"/><stop offset="1" stop-color="#b8d1c2"/></linearGradient>
+            <g id="sheet">
+              <rect x="0" y="0" width="206" height="155" rx="4" stroke="#315e50" stroke-width="1.3"/>
+              <path d="M18 19H80M18 26H55" stroke="#204a3d" stroke-width="3"/>
+              <path d="M159 19H187" stroke="#ec5b32" stroke-width="4"/>
+              <rect x="18" y="39" width="170" height="98" fill="url(#ruling)"/>
+            </g>
+          </defs>
+          <rect x="4" y="13" width="432" height="201" fill="url(#dots)" opacity=".57"/>
+          <circle cx="204" cy="114" r="107" fill="none" stroke="#8b9c8c" stroke-dasharray="3 5"/>
+          <g transform="translate(70 24) rotate(-9 100 80)"><use class="back" href="#sheet" fill="#bbd5c5"/></g>
+          <g transform="translate(101 36) rotate(-3 100 80)"><use class="middle" href="#sheet" fill="#f9caae"/></g>
+          <g transform="translate(130 48) rotate(6 100 80)">
+            <use class="front" href="#sheet" fill="#fffef5"/>
+            <path class="ink" d="M17 63H162M17 81H99" stroke="#e5e965" stroke-width="7" opacity=".9"/>
+          </g>
+          <g class="glass">
+            <path d="M307 136L374 199" stroke="#12372d" stroke-width="17" stroke-linecap="round"/>
+            <path d="M323 151L374 199" stroke="#e9572b" stroke-width="13" stroke-linecap="round"/>
+            <circle cx="268" cy="101" r="57" fill="url(#lens)" stroke="#133e34" stroke-width="6"/>
+            <circle cx="268" cy="101" r="51" fill="none" stroke="#7f9f95"/>
+            <g transform="rotate(6 268 101)">
+              <path d="M237 73H298M228 82H308M228 120H308M237 129H298" stroke-width="2" stroke="#92a89b"/>
+              <path d="M221 101H315" stroke="#e7ed6e" stroke-width="20"/>
+              <text x="268" y="107" text-anchor="middle" fill="#17372f" font-family="Newsreader, Georgia, serif" font-size="19" font-style="italic">vinte e um</text>
+            </g>
+            <path d="M229 87Q236 66 258 61" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+          </g>
+        </svg>
+        <button type="button" class="replay" aria-label="Rever a abertura" title="Rever a abertura">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></svg>
+        </button>
+      </div>
+    </section>
+    <noscript>Ative o JavaScript para comparar os cenários. Os dados e as fontes estão na pasta desta página.</noscript>
+    <section class="experiment" aria-label="Experimento de busca">
+      <div class="query">
+        <div class="chooser">
+          <label for="question" class="folio">Pergunta <span id="count"></span></label>
+          <div class="pick"><select id="question" aria-label="Escolher uma pergunta"></select><span aria-hidden="true">⌄</span></div>
+        </div>
+        <h2 id="phrase"></h2>
+        <div class="arrows">
+          <button id="prev" aria-label="Pergunta anterior">←</button><button id="next" aria-label="Próxima pergunta">→</button>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="setting">
+          <strong>Corte</strong>
+          <div class="toggle" role="group" aria-label="Método de corte">
+            <button data-cut="fixed">320 caracteres</button>
+            <button data-cut="sentence">Por frases</button>
+          </div>
+        </div>
+        <div class="setting">
+          <strong>Ordem</strong>
+          <div class="toggle" role="group" aria-label="Ordem dos trechos">
+            <button data-order="before">BM25</button>
+            <button data-order="after">Reordenar</button>
+          </div>
+        </div>
+        <button id="promptBtn">Ver prompt <span aria-hidden="true">↗</span></button>
+      </div>
+      <div class="output">
+        <section class="ranking">
+          <h3>Trechos encontrados</h3>
+          <p class="caption" id="rankHint"></p>
+          <div id="rank"></div>
+        </section>
+        <section class="sources">
+          <div class="line"><h3>Evidências no contexto</h3><strong id="total"></strong></div>
+          <p class="caption">Os dois primeiros trechos entram no prompt.</p>
+          <div id="quotes"></div>
+          <p id="explain"></p>
+        </section>
+      </div>
+      <div id="live" role="status" class="sr"></div>
+    </section>
+    <details id="metodo">
+      <summary>Como funciona a comparação?</summary>
+      <div class="method">
+        <p><a href="https://github.com/Gabriel-Abi-Acl/chunking-study">01 · Corte</a> Doze documentos da cooperativa fictícia Rio Claro são divididos em janelas de 320 caracteres ou por frases e parágrafos com o mesmo limite. Não há sobreposição. Frases longas ainda podem ser partidas.</p>
+        <p><a href="https://github.com/Gabriel-Abi-Acl/reranking-study">02 · Ordem</a> O BM25 encontra cinco candidatos pelo peso das palavras. Reordenar dá um ponto por termo distinto em comum e outro por par consecutivo em comum após o filtro de palavras frequentes. O BM25 desempata.</p>
+        <p><a href="https://github.com/Gabriel-Abi-Acl/rag-study">03 · Contexto</a> O prompt inclui os dois primeiros trechos. Uma evidência conta quando cabe inteira em um deles. O gabarito só entra na avaliação. O site reproduz uma execução local em Python, sem gerar respostas com IA.</p>
+      </div>
+      <p id="aggregate"></p>
+      <p>Compare <button data-jump="v1-q12">o quórum da assembleia</button> com <button data-jump="v1-q25">a carteirinha</button>. Alterne a ordem para ver o que se ganha ou perde em cada caso.</p>
+    </details>
+  </main>
+  <footer class="frame">
+    <a href="../index.html">← Reagendamento sem duplicatas</a>
+    <label><input type="checkbox" id="reduce"> Reduzir movimento</label>
+    <a href="https://github.com/Gabriel-Abi-Acl/eval-harness#busca-com-evidências">Reproduzir em Python ↗</a>
+  </footer>
+  <dialog aria-labelledby="title"><div class="line"><h3 id="title"></h3><form method="dialog"><button aria-label="Fechar">×</button></form></div><p class="caption" id="meta"></p><pre id="source"></pre><p id="why"></p></dialog>
+</body>
+</html>

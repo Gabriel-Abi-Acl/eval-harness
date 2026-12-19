@@ -1,5 +1,7 @@
 # Avaliação reproduzível de agentes
 
+[Reagendamento sem duplicatas](https://gabriel-abi-acl.github.io/eval-harness/) · [Busca com evidências](https://gabriel-abi-acl.github.io/eval-harness/busca/) · [Usar o avaliador](#usar-o-avaliador-em-outro-projeto)
+
 Como comparar dois agentes que respondem “reunião confirmada” quando apenas um deles gravou a reunião certa? O `eval-harness` executa as duas versões sobre os mesmos exemplos, registra as saídas e verifica cada critério de sucesso.
 
 ## Reagendamento
@@ -9,7 +11,7 @@ Como comparar dois agentes que respondem “reunião confirmada” quando apenas
 > “Vamos marcar para quinta às 15h?”<br>
 > “Melhor na sexta, no mesmo horário.”
 
-A agenda recebe o pedido de sexta, grava a reunião e perde a confirmação. O agente precisa decidir como repetir a operação. Na demonstração, avance até a etapa 3 para ver o evento salvo antes de o agente receber a resposta. Depois compare os IDs na etapa 5.
+A agenda recebe o pedido de sexta, grava a reunião e perde a confirmação. O agente precisa decidir como repetir a operação. Na demonstração, selecione **Falha** para ver o evento salvo antes de o agente receber a resposta. Em **Resposta**, compare os IDs das reuniões. Mude o cenário para conferir o que acontece quando o horário está ocupado.
 
 [![Comparação de duas agendas após a perda da confirmação. Sem chave há dois eventos na sexta às 15h. Com chave há um.](docs/reagendamento.png)](https://gabriel-abi-acl.github.io/eval-harness/)
 
@@ -46,6 +48,41 @@ python demo/reagendamento.py --check
 ```
 
 O [script](demo/reagendamento.py) lê as versões locais dos três projetos. Com `--check`, uma divergência entre a execução e a página encerra o processo com erro e preserva os arquivos. Para atualizar os dados da página após uma mudança intencional, execute `python demo/reagendamento.py`. O arquivo só é atualizado se a política idempotente passar em todos os casos.
+
+## Busca com evidências
+
+[**Abrir a busca interativa**](https://gabriel-abi-acl.github.io/eval-harness/busca/) · [Experimento](demo/busca.py) · [Validação dos dados](tests/test_busca_demo.py)
+
+Um livro pode ficar emprestado por 21 dias. Se o corte separar “di” de “as”, o texto da regra continua inteiro em algum dos trechos recuperados? Na pergunta 01, alterne entre **320 caracteres** e **Por frases**. Abra **Ver prompt** para inspecionar o contexto.
+
+[![Demonstração de busca com a regra de empréstimo e a multa encontradas no mesmo trecho.](docs/busca.png)](https://gabriel-abi-acl.github.io/eval-harness/busca/)
+
+| Corte sem sobreposição | Trechos no índice | Perguntas completas com BM25 | Após reordenar |
+| --- | ---: | ---: | ---: |
+| Janelas de 320 caracteres | 69 | 20 de 48 | 20 de 48 |
+| Frases e parágrafos, limite de 320 | 77 | 29 de 48 | 29 de 48 |
+
+Uma pergunta conta como completa se **cada passagem de referência estiver inteira em pelo menos um dos dois trechos selecionados**, no documento e intervalo corretos. Uma passagem dividida fica de fora mesmo quando as duas metades chegam ao prompt. Nos cortes por frases, reordenar recupera a evidência sobre o quórum na pergunta 12 e perde a mensalidade na 25. Os totais escondem essa troca.
+
+1. [chunking-study](https://github.com/Gabriel-Abi-Acl/chunking-study) corta os 12 documentos da cooperativa fictícia Rio Claro e preserva os intervalos de caracteres.
+2. [reranking-study](https://github.com/Gabriel-Abi-Acl/reranking-study) recupera cinco candidatos com BM25. A segunda ordem dá um ponto a cada termo ou par consecutivo distinto em comum depois de remover palavras frequentes. O BM25 desempata.
+3. [rag-study](https://github.com/Gabriel-Abi-Acl/rag-study) monta o prompt com os dois primeiros trechos e suas fontes. Só depois o avaliador consulta o gabarito.
+
+O experimento mede presença de evidências neste acervo sintético. Não executa um modelo generativo, um modelo de embeddings ou um cross-encoder. Índices de tamanhos diferentes e a exigência de conter uma passagem inteira influenciam os resultados.
+
+### Reproduzir a busca
+
+Abra [a página](docs/busca/index.html) com a pasta `docs/busca` intacta para consultar os resultados offline. Para recalculá-los, use Python 3.11 ou superior. Execute os comandos na pasta que contém o clone de `eval-harness`.
+
+```bash
+git clone https://github.com/Gabriel-Abi-Acl/chunking-study.git
+git clone https://github.com/Gabriel-Abi-Acl/reranking-study.git
+git clone https://github.com/Gabriel-Abi-Acl/rag-study.git
+cd eval-harness
+python demo/busca.py --check
+```
+
+Sem `--check`, o script atualiza [os dados da página](docs/busca/results.js). A suíte de testes verifica as 192 combinações publicadas sem precisar dos repositórios vizinhos.
 
 ## Usar o avaliador em outro projeto
 

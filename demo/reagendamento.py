@@ -38,6 +38,7 @@ def run() -> dict[str, Any]:
         case = {
             "id": example.id,
             "messages": example.input.splitlines(),
+            "proposal": resolve_request(example.input.splitlines()[:1]),
             **example.to_canonical()["metadata"],
         }
         for policy, row in (("naive", left), ("idempotent", right)):

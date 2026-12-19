@@ -18,6 +18,11 @@ def test_replay_matches_the_dataset_and_observed_calendar() -> None:
     for case, example in zip(report["cases"], dataset.examples, strict=True):
         assert case["id"] == example.id
         assert case["messages"] == example.input.splitlines()
+        assert case["proposal"] == (
+            {"day": "segunda", "time": "09:00"}
+            if case["id"] == "changed-time"
+            else {"day": "quinta", "time": "15:00"}
+        )
         assert case["existing"] == example.metadata["existing"]
         assert case["title"] == example.metadata["title"]
         for policy, misses in failures.items():
